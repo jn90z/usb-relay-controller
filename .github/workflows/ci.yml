@@ -1,0 +1,21 @@
+name: Unit tests
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  unit:
+    strategy:
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m unittest discover -s tests -v
+      - run: python -m relayctl --help
+      - if: runner.os == 'Windows'
+        run: python -m pip install --require-hashes --only-binary=:all: --no-deps -r requirements-win-x64.txt
+      - if: runner.os == 'Windows'
+        run: python -c "import hid; assert callable(hid.enumerate) and callable(hid.device)"
