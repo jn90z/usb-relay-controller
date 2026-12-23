@@ -13,27 +13,23 @@ If the added device is a COM port instead, record its VID/PID and hardware IDs. 
 
 These are conditional links, not required installs. If an unknown USB device appears instead, inspect Device Manager's problem code and test the USB cable, external power and port. Consult IT before installing drivers on a managed system.
 
-## 2. User-mode HID library (HID device only)
+## 2. Native Windows HID access (no install)
 
-Python: https://www.python.org/downloads/windows/ (64-bit CPython 3.12).
-HIDAPI Python distribution: https://pypi.org/project/hidapi/
-Upstream: https://github.com/trezor/cython-hidapi and https://github.com/libusb/hidapi
+The controller runs in Windows PowerShell 5.1 and compiles its included C# source using the built-in Add-Type cmdlet. It uses the Windows DLLs already supplied by the operating system:
 
-The PyPI distribution is named hidapi; its Python import is hid. Do not install an unrelated package named hid. The project pins the official Windows CPython 3.12 x86-64 binary and its published SHA-256 in requirements-win-x64.txt. No vendor DLL, libusb-win32, WinUSB, Zadig, or Phipps driver should be installed to replace a functioning native HID driver.
+- setupapi.dll: enumerate present HID device interfaces and resolve interface paths.
+- kernel32.dll: open the selected HID interface via CreateFileW.
+- hid.dll: query HID descriptors/capabilities and read/write feature reports.
 
-Run scripts/setup.ps1 for isolated installation. For offline use, download the exact hash-pinned wheel on an approved 64-bit Windows machine with Python 3.12:
+Microsoft reference documentation:
 
-```powershell
-py -3.12 -m pip --isolated download --index-url https://pypi.org/simple --require-hashes --only-binary=:all: --no-deps -r requirements-win-x64.txt -d wheelhouse
-```
+- https://learn.microsoft.com/en-us/windows-hardware/drivers/hid/finding-and-opening-a-hid-collection
+- https://learn.microsoft.com/en-us/windows/win32/api/setupapi/nf-setupapi-setupdigetdeviceinterfacedetailw
+- https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/hidpi/ns-hidpi-_hidp_caps
+- https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/hidsdi/nf-hidsdi-hidd_getfeature
+- https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/hidsdi/nf-hidsdi-hidd_setfeature
 
-Transfer the wheelhouse directory through an approved channel and run:
-
-```powershell
-.\scripts\setup.ps1 -WheelDirectory .\wheelhouse
-```
-
-The installer checks the hash again and uses no package index for offline installation. If corporate policy blocks Python or scripts, use the PnP instructions in Device Manager first rather than circumventing that policy.
+No Python, pip, HIDAPI package, PowerShell Gallery module, Phipps library, or separate driver installer is needed when the board matches a functioning native USB HID device. A managed workstation may prevent Add-Type or script execution; consult IT in that case rather than changing policy. Run `RelayController.ps1 -Action Scan` directly; no network connection is needed after obtaining the repository.
 
 ## 3. Legacy Phipps software
 

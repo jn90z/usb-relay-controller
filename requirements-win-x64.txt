@@ -1,2 +1,0 @@
-# CPython 3.12, Windows x86-64 only. SHA-256 from official PyPI release metadata.
-hidapi==0.16.0 --hash=sha256:ba92b2a2cb15707f8630430c71000a9d26261c48119cbe162b53234461722296

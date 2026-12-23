@@ -1,94 +1,95 @@
 # USB Relay Controller
 
-Windows-first identification and control tools for generic USB relay modules. Initial target: the 12 V, 8-channel Shanbor board sold as ASIN B08KF31MCD. The DCTTech HID protocol is a **candidate**, not a confirmed identification of that hardware.
+Windows PowerShell 5.1 controller for generic USB relay modules. Initial target: the 12 V, 8-channel Shanbor board (ASIN B08KF31MCD). The DCTTech HID protocol is a **candidate**, not a confirmed identification of that hardware.
 
-## Start here — identify the board
+## Requirements
 
-Disconnect all loads from relay terminals before connecting the board. Use the external power supply specified on the physical board; USB may not power its coils. Do not connect mains or a production fixture during development. The firmware may retain relay state after USB disconnect, power interruptions, or process exit. Software OFF is not a safety interlock.
+- Windows 10/11 with built-in Windows PowerShell 5.1 and the standard Windows HID driver.
+- No Python, pip, additional PowerShell modules, vendor DLLs, or administrator privileges normally required.
+- PowerShell's built-in Add-Type compiles the included C# source in memory to invoke Windows native HID and SetupAPI functions. No separate C# compiler installation or build is needed. Managed PC application control may prohibit Add-Type; consult IT rather than bypass security policy.
 
-No Python, driver installation, or elevation is needed for the first test. From the project root in Windows PowerShell:
+## 1. Identify the relay
+
+Disconnect all loads from relay terminals before connecting the board. Use the external DC supply specified on the physical board. Do not connect mains or a production fixture during development. Firmware may retain relay state after USB disconnect, power interruptions or process exit. Software OFF is not a safety interlock.
+
+From the project root in Windows PowerShell:
 
 ```powershell
 .\scripts\identify-usb.ps1
 ```
 
-Follow the prompts to compare USB devices before/after connecting the relay. Capture the resulting JSON. It lists the PnP instance ID, hardware IDs, class, driver service, provider, version and problem code. If policy prevents scripts, do not change corporate security settings; use Device Manager > Properties > Details > Hardware Ids instead.
+Follow the prompts to compare USB devices before/after connecting the relay. Capture the resulting JSON: PnP instance ID, hardware IDs, class, driver service, provider, version and problem code. If organizational policy prevents script execution, use Device Manager > Properties > Details > Hardware Ids or consult IT.
 
-Expected **candidate** identifiers: VID `16C0`, PID `05DF`, manufacturer `www.dcttech.com`, product `USBRelay8`. The VID/PID pair is shared by other devices, so this tool refuses to control unknown identities.
+Expected **candidate** identifiers: VID `16C0`, PID `05DF`, manufacturer `www.dcttech.com`, product `USBRelay8`. The VID/PID is shared by other devices; the controller also validates manufacturer, product and reported feature report length.
 
-## Setup
-
-If the board is recognized as standard USB HID, Windows already supplies the USB HID class driver. No vendor DLL or driver installer is needed. Use 64-bit CPython 3.12 (per-user installation is sufficient if allowed by your IT policy) and run:
+## 2. Scan without installing anything
 
 ```powershell
-.\scripts\setup.ps1
-.\.venv\Scripts\python.exe -m relayctl scan
+.\RelayController.ps1 -Action Scan
 ```
 
-The installer uses a local virtual environment and a hash-pinned official PyPI wheel. It does not activate scripts, install kernel drivers, or modify system security. See [dependency acquisition and offline setup](docs/dependencies.md).
+This uses native Windows SetupAPI to enumerate interfaces and opens matching VID/PID handles with zero requested access to query descriptors and capabilities; it performs **no feature report I/O and no relay writes**. It shows candidate devices, including unsupported descriptors or failed metadata probes. If the result is empty, run Step 1; the board may use another VID/PID or transport.
 
-## Read-only communication
+There is no dependency installer. The older `scripts/setup.ps1` name remains as a compatibility shortcut for Scan.
 
-`scan` lists descriptors and performs no report I/O. It returns a device selector derived from the current USB path. Unknown devices remain visible but cannot be opened by the controller. Use `--all-hid` only when troubleshooting, and review its output for hardware identifiers before sharing.
+## 3. Read board status
 
-Copy the **exact device selector** from your scan:
+Copy the exact `Selector` from the scan. It is a hash of a USB interface path and may change after moving or reconnecting the device.
 
 ```powershell
-.\.venv\Scripts\python.exe -m relayctl status --device DEVICE_SELECTOR
+.\RelayController.ps1 -Action Status -Device DEVICE_SELECTOR
 ```
 
-This retrieves the five-character board ID and firmware-reported relay mask; no control command is transmitted. USB serial descriptor and board ID are separate fields. Do not assume board IDs are unique.
+The selected interface must match the supported descriptors and report length. Status opens it read-only and uses the native HID get-feature API to retrieve the five-character board ID, raw report, firmware-reported mask and individual states. USB serial descriptor and board ID are distinct; do not assume either is unique.
 
-## First unloaded bench test
+## 4. First unloaded bench test
 
-After verifying the descriptors and reading a valid status, record the board ID. With all contact loads removed, operate one relay and check its indicator and continuity with a multimeter. Substitute your real selector and board ID:
+After verifying the descriptors and reading valid status, record the board ID. With every contact load removed, operate one relay and check its LED and continuity with a multimeter. Substitute the actual selector and ID:
 
 ```powershell
-.\.venv\Scripts\python.exe -m relayctl set --device DEVICE_SELECTOR --board-id BOARD_ID --confirm-unloaded 1 on
-.\.venv\Scripts\python.exe -m relayctl set --device DEVICE_SELECTOR --board-id BOARD_ID --confirm-unloaded 1 off
-.\.venv\Scripts\python.exe -m relayctl all-off --device DEVICE_SELECTOR --board-id BOARD_ID --confirm-unloaded
+.\RelayController.ps1 -Action Set -Device DEVICE_SELECTOR -BoardId BOARD_ID -Channel 1 -State On -ConfirmUnloaded
+.\RelayController.ps1 -Action Set -Device DEVICE_SELECTOR -BoardId BOARD_ID -Channel 1 -State Off -ConfirmUnloaded
+.\RelayController.ps1 -Action AllOff -Device DEVICE_SELECTOR -BoardId BOARD_ID -ConfirmUnloaded
 ```
 
-The tool requires an explicit target, current board ID and unloaded-bench confirmation. It verifies the entire reported mask after each write, including channels that were not targeted. On a failed or short write, no automatic resend occurs because the relay may already have changed state. Re-read status and inspect the physical board. This is firmware readback, **not** independent physical contact confirmation.
-
-Disconnect the external test supply when finished. Do not use this prototype for safety-critical switching. Do not run multiple control programs against the same board.
+Writes require an explicit matching device and board ID, unloaded-bench confirmation, validated channel bounds, and firmware status before the command. The controller verifies the entire post-write mask (including other channels). It never resends a potentially executed failed write. Re-read status and inspect the physical board if the result is uncertain. Reported status is not independent proof that a mechanical contact moved. Disconnect the external test supply when finished. Do not operate with multiple controllers simultaneously.
 
 ## Implementation
 
-- `relayctl/protocol.py` — report framing, strict status parsing, channel validation.
-- `relayctl/transport.py` — candidate enumeration, exact path selection, identity checks, HID writes, whole-mask readback.
-- `relayctl/__main__.py` — CLI.
-- `scripts/identify-usb.ps1` — Windows PnP identification and driver information without Python.
-- `scripts/setup.ps1` — reproducible installation including offline wheel support.
-- `tests/` — mock-device regression tests, no physical relays needed.
+- `RelayController.ps1` — main PowerShell 5.1 entry point (Scan, Status, Set, AllOff).
+- `src/RelayHid.cs` — original C# interop, strict device matching, native HID reports, protocol framing and state checks.
+- `scripts/identify-usb.ps1` — native PnP driver identification.
+- `scripts/setup.ps1` — compatibility shortcut; no software installs.
+- `tests/` — dependency-free mock regression tests.
 - `docs/protocol.md` — byte-level protocol and evidence.
-- `docs/dependencies.md` — dependency and driver decision tree.
+- `docs/dependencies.md` — native APIs and driver decision tree.
 
-Run tests without HIDAPI:
+Run regression tests in a fresh Windows PowerShell 5.1 session:
 
 ```powershell
-py -3.12 -m unittest discover -s tests -v
+.\tests\Test-Relay.ps1
 ```
+
+CI compiles with Windows PowerShell 5.1, runs mock tests, invokes read-only native enumeration, and validates scripts parse. It cannot validate a physical USB relay. The former Python implementation is preserved in repository history (commit e1b3620ad305050e24a5902baf72010b30613126) and is no longer required or maintained on main.
 
 ## Roadmap
 
 ### Phase 1: Identification and communication
-- [x] Research Phipps historical documentation and alternative HID protocol.
-- [x] Windows read-only PnP discovery.
-- [x] Hash-pinned HIDAPI acquisition and import check.
-- [x] Strict protocol framing, candidate discovery and readback-verified CLI.
-- [x] Mock unit tests and CI workflow definition.
+- [x] Research legacy Phipps software and candidate HID protocol.
+- [x] Windows read-only PnP and native HID discovery without Python.
+- [x] Native Windows feature-report communication, strict descriptor checks and verified CLI.
+- [x] Mock regression tests, Windows PowerShell CI workflow.
 - [ ] Capture actual USB hardware IDs and descriptors.
 - [ ] Confirm exact report layout and five-character board ID on hardware.
-- [ ] Verify physical switching and coil power supply requirements on every channel.
+- [ ] Verify physical switching and supply requirements on every channel.
 - [ ] Confirm behavior at startup, unplug, power cycle, and controller crash.
 
 ### Phase 2: Production test fixture support
-- [ ] GUI with detected device selection and individual relay controls.
-- [ ] Timestamped logs and scripted relay sequences, with explicit enable and stop handling.
+- [ ] Windows Forms GUI with detected device selection and individual relay controls.
+- [ ] Timestamped logs and scripted sequences, with explicit enable and stop handling.
 - [ ] Multi-board support and production-grade interlock design.
-- [ ] Build a portable Windows distribution and validate on a clean workstation.
+- [ ] Validate on a clean Windows workstation.
 
 ## License and acknowledgments
 
-Original project code is MIT-licensed. Protocol facts were researched from the linked public documentation in the docs; no legacy executables, vendor DLLs, or third-party controller implementations are bundled. HIDAPI has its own license and should be obtained from its upstream package source.
+Original source is MIT-licensed. Protocol facts are documented in docs/protocol.md; no legacy executables, external libraries, or vendor DLLs are bundled.

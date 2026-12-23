@@ -17,7 +17,7 @@ The candidate expects 16C0:05DF, a DCTTech manufacturer string, and USBRelay1/2/
 
 ## Expected report framing
 
-Use HID feature reports, not arbitrary serial bytes. The Windows HIDAPI buffer is nine bytes including the leading zero report ID. Offsets below are zero-based.
+Use HID feature reports, not arbitrary serial bytes. The native Windows HID feature report buffer is nine bytes including the leading zero report ID. Offsets below are zero-based.
 
 | Offset | Status read result | Channel write |
 |---:|---|---|
@@ -28,9 +28,9 @@ Use HID feature reports, not arbitrary serial bytes. The Windows HIDAPI buffer i
 | 6–7 | Reserved / not interpreted | 00 |
 | 8 | Mask of energized relays | 00 |
 
-Read: get_feature_report(0, 9). If the returned length, report ID, printable ID or channel mask is unexpected, stop. Some implementations return a different report layout; this initial project intentionally avoids guessing.
+Read: HidD_GetFeature with a nine-byte zero-initialized buffer. The controller requires FeatureReportByteLength = 9 from HidP_GetCaps; if the API fails or returned report ID, printable ID or channel mask is unexpected, stop. Some implementations return a different report layout; this initial project intentionally avoids guessing.
 
-Writes use send_feature_report with nine bytes. Examples (hex):
+Writes use HidD_SetFeature with nine bytes. Examples (hex):
 
 - Channel 1 ON: 00 FF 01 00 00 00 00 00 00
 - Channel 1 OFF: 00 FD 01 00 00 00 00 00 00
@@ -41,3 +41,7 @@ Status bit zero corresponds to channel 1, bit seven to channel 8. The firmware m
 ## Hardware validation record (pending)
 
 Record board photos (front/back), markings, external power requirements, exact descriptors, PnP driver service/provider, raw status bytes on valid status, and measured contact/LED behavior for each isolated relay. Test state persistence independently. Do not infer the hardware results from mock tests.
+
+## Native Windows implementation
+
+The controller checks report length using HidP_GetCaps before opening the command path. Selected interface descriptors are re-read on the actual report handle. Native API success is a Boolean, not a byte count; successful status reads still require valid contents.
