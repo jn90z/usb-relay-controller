@@ -12,6 +12,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Compile native interop and run mock regression tests
         run: .\tests\Test-Relay.ps1
+      - name: Mock bench sequence tests (no relay writes)
+        run: .\tests\Test-BenchScript.ps1
       - name: Native enumeration smoke test (no relay writes)
         run: .\RelayController.ps1 -Action Scan
       - name: Validate Windows scripts parse

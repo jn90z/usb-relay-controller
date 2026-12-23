@@ -1,6 +1,6 @@
 # USB Relay Controller
 
-Windows PowerShell 5.1 controller for generic USB relay modules. Initial target: the 12 V, 8-channel Shanbor board (ASIN B08KF31MCD). The DCTTech HID protocol is a **candidate**, not a confirmed identification of that hardware.
+Windows PowerShell 5.1 controller for generic USB relay modules. Initial target: the 12 V, 8-channel Shanbor board (ASIN B08KF31MCD). DCTTech HID communication has been confirmed on one physical target board, including firmware ON/OFF readback for all eight channels. Audible mechanical actuation and board LEDs were also observed; electrical contact continuity remains to be measured.
 
 ## Requirements
 
@@ -20,7 +20,7 @@ From the project root in Windows PowerShell:
 
 Follow the prompts to compare USB devices before/after connecting the relay. Capture the resulting JSON: PnP instance ID, hardware IDs, class, driver service, provider, version and problem code. If organizational policy prevents script execution, use Device Manager > Properties > Details > Hardware Ids or consult IT.
 
-Expected **candidate** identifiers: VID `16C0`, PID `05DF`, manufacturer `www.dcttech.com`, product `USBRelay8`. The VID/PID is shared by other devices; the controller also validates manufacturer, product and reported feature report length.
+Observed target identifiers: VID `16C0`, PID `05DF`, manufacturer `www.dcttech.com`, product `USBRelay8`. The VID/PID is shared by other devices; the controller also validates manufacturer, product and reported feature report length.
 
 ## 2. Scan without installing anything
 
@@ -54,12 +54,25 @@ After verifying the descriptors and reading valid status, record the board ID. W
 
 Writes require an explicit matching device and board ID, unloaded-bench confirmation, validated channel bounds, and firmware status before the command. The controller verifies the entire post-write mask (including other channels). It never resends a potentially executed failed write. Re-read status and inspect the physical board if the result is uncertain. Reported status is not independent proof that a mechanical contact moved. Disconnect the external test supply when finished. Do not operate with multiple controllers simultaneously.
 
+## 5. All-channel unloaded bench test
+
+With the board's designated external 12 VDC input powered correctly and contact loads disconnected, run the reusable sequence. Substitute the current selector and board ID:
+
+```powershell
+.\scripts\test-relay-channels.ps1 -Device DEVICE_SELECTOR -BoardId BOARD_ID -ConfirmUnloaded
+```
+
+The test requires an all-OFF initial firmware mask, energizes one relay at a time for one second, verifies the full mask after each ON/OFF command, and attempts a final all-OFF command. Stop on any error. No automatic retries of failed channel writes are performed. Readback can succeed even with the coil supply disconnected; verify mechanical operation independently by observing clicks/LEDs and checking contact continuity with no external contact voltage applied.
+
+See [hardware validation record](docs/hardware-validation.md) for observed results and remaining tests.
+
 ## Implementation
 
 - `RelayController.ps1` — main PowerShell 5.1 entry point (Scan, Status, Set, AllOff).
 - `src/RelayHid.cs` — original C# interop, strict device matching, native HID reports, protocol framing and state checks.
 - `scripts/identify-usb.ps1` — native PnP driver identification.
 - `scripts/setup.ps1` — compatibility shortcut; no software installs.
+- `scripts/test-relay-channels.ps1` — reusable isolated bench sequence with firmware readback.
 - `tests/` — dependency-free mock regression tests.
 - `docs/protocol.md` — byte-level protocol and evidence.
 - `docs/dependencies.md` — native APIs and driver decision tree.
@@ -79,9 +92,12 @@ CI compiles with Windows PowerShell 5.1, runs mock tests, invokes read-only nati
 - [x] Windows read-only PnP and native HID discovery without Python.
 - [x] Native Windows feature-report communication, strict descriptor checks and verified CLI.
 - [x] Mock regression tests, Windows PowerShell CI workflow.
-- [ ] Capture actual USB hardware IDs and descriptors.
-- [ ] Confirm exact report layout and five-character board ID on hardware.
-- [ ] Verify physical switching and supply requirements on every channel.
+- [x] Capture actual USB HID VID/PID and descriptors on target board.
+- [x] Confirm exact report layout and five-character board ID on hardware.
+- [x] Verify individual ON/OFF and all-OFF firmware readback across eight channels.
+- [x] Add reusable bench sequence with mock tests.
+- [x] Observe relay clicks and indicator LEDs during the unloaded sequence.
+- [ ] Measure contact continuity and verify supply requirements on every channel.
 - [ ] Confirm behavior at startup, unplug, power cycle, and controller crash.
 
 ### Phase 2: Production test fixture support

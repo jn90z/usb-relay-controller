@@ -1,4 +1,4 @@
-# Candidate protocol: DCTTech-compatible USB HID
+# Protocol: DCTTech-compatible USB HID
 
 ## Evidence and uncertainty
 
@@ -9,7 +9,7 @@
 - Public protocol references: https://github.com/pavel-a/usb-relay-hid/blob/master/lib/usb_relay_lib.c and https://github.com/ondrej1024/crelay/blob/master/relays/HID-API-compatible/README
 - Microsoft HID report API: https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/hidsdi/nf-hidsdi-hidd_getfeature
 
-The product review mentions Phipps software and a board serial number, but this does not conclusively establish VID/PID/chipset/firmware. Confirm using the physical board. Listing data describes a ULN2803, which is a coil driver, not the USB controller. No particular USB MCU has been verified.
+The target board has now been observed with the expected VID/PID, manufacturer, product, nine-byte feature report and successful ON/OFF firmware readback. See hardware-validation.md. The USB microcontroller itself is not identified. Listing data describes a ULN2803, which is a coil driver, not the USB controller. No particular USB MCU has been verified.
 
 ## Descriptor matching
 
@@ -38,9 +38,9 @@ Writes use HidD_SetFeature with nine bytes. Examples (hex):
 
 Status bit zero corresponds to channel 1, bit seven to channel 8. The firmware mask is not proof of mechanical contact state. The all-on and serial-number-change commands are not exposed in this prototype.
 
-## Hardware validation record (pending)
+## Remaining hardware validation
 
-Record board photos (front/back), markings, external power requirements, exact descriptors, PnP driver service/provider, raw status bytes on valid status, and measured contact/LED behavior for each isolated relay. Test state persistence independently. Do not infer the hardware results from mock tests.
+Record board photos (front/back), markings, external power requirements, PnP driver service/provider and measured contact continuity for each isolated relay. Audible mechanical actuation and LED behavior have been observed. The target HID descriptors and firmware readback are already recorded in hardware-validation.md. Test state persistence independently. Do not infer the hardware results from mock tests.
 
 ## Native Windows implementation
 
